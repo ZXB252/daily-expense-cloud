@@ -192,11 +192,30 @@ function rowHtml(x) {
   return `<article class="expense-row"><button data-edit="${x.id}" class="row-main"><span class="method-icon" style="color:${m.color};background:${m.color}18">${m.icon}</span><span><b>${escapeHtml(x.note||x.method)}</b><small>${x.method}</small></span><strong>${money(x.amount)}</strong></button><button data-delete="${x.id}" class="delete">×</button></article>`;
 }
 function renderStats() {
-  const len = state.period==="day"?10:state.period==="month"?7:4, key=$("selectedDate").value.slice(0,len);
-  const items=state.expenses.filter(x=>x.date.slice(0,len)===key), total=items.reduce((s,x)=>s+x.amount,0);
+  const selected=$("selectedDate").value||today(), year=selected.slice(0,4), month=selected.slice(0,7);
+  let rows=[], items=[];
+  if(state.period==="day"){
+    const [y,m]=month.split("-").map(Number), days=new Date(y,m,0).getDate();
+    items=state.expenses.filter(x=>x.date.startsWith(month));
+    rows=Array.from({length:days},(_,i)=>{
+      const date=`${month}-${String(i+1).padStart(2,"0")}`;
+      return {label:`${m}月${i+1}日`,amount:items.filter(x=>x.date===date).reduce((s,x)=>s+x.amount,0)};
+    });
+  }else if(state.period==="month"){
+    items=state.expenses.filter(x=>x.date.startsWith(year));
+    rows=Array.from({length:12},(_,i)=>{
+      const key=`${year}-${String(i+1).padStart(2,"0")}`;
+      return {label:`${i+1}月`,amount:items.filter(x=>x.date.startsWith(key)).reduce((s,x)=>s+x.amount,0)};
+    });
+  }else{
+    const years=[...new Set(state.expenses.map(x=>x.date.slice(0,4)))].sort();
+    if(!years.includes(year)) years.push(year);
+    rows=years.sort().map(y=>({label:`${y}年`,amount:state.expenses.filter(x=>x.date.startsWith(y)).reduce((s,x)=>s+x.amount,0)}));
+    items=state.expenses;
+  }
+  const total=items.reduce((s,x)=>s+x.amount,0), max=Math.max(1,...rows.map(x=>x.amount));
   $("statTotal").textContent=money(total); $("statCount").textContent=`共 ${items.length} 笔`;
-  const totals=METHODS.map(m=>({...m,amount:items.filter(x=>x.method===m.name).reduce((s,x)=>s+x.amount,0)})), max=Math.max(1,...totals.map(x=>x.amount));
-  $("statBars").innerHTML=totals.map(x=>`<div><p><span>${x.name}</span><b>${money(x.amount)}</b></p><i><em style="width:${x.amount/max*100}%;background:${x.color}"></em></i></div>`).join("");
+  $("statBars").innerHTML=rows.map((x,i)=>`<div><p><span>${x.label}</span><b>${money(x.amount)}</b></p><i><em style="width:${x.amount/max*100}%;background:${METHODS[i%METHODS.length].color}"></em></i></div>`).join("");
 }
 function openForm(expense=null) {
   state.editingId=expense?.id||null; state.selectedMethod=expense?.method||"支付宝";
