@@ -120,6 +120,15 @@ const cloudHeaders = () => ({
   "apikey": CLOUD_KEY
 });
 const state = { expenses: [], vaultId: "", key: null, name: "", selectedMethod: "支付宝", editingId: null, period: "month" };
+const quickQuery = new URLSearchParams(location.search);
+const quickAmount = Number(quickQuery.get("amount"));
+const quickMethod = METHODS.some(x=>x.name===quickQuery.get("method")) ? quickQuery.get("method") : "支付宝";
+const pendingQuick = quickQuery.get("quick")==="1" ? {
+  amount:Number.isFinite(quickAmount)&&quickAmount>0?Math.round(quickAmount*100)/100:"",
+  date:/^\d{4}-\d{2}-\d{2}$/.test(quickQuery.get("date")||"")?quickQuery.get("date"):null,
+  method:quickMethod,
+  note:(quickQuery.get("note")||"").slice(0,80)
+}:null;
 const today = () => new Date().toLocaleDateString("sv-SE");
 const money = (n) => new Intl.NumberFormat("zh-CN", {style:"currency",currency:"CNY"}).format(n);
 const bytesToB64 = (bytes) => {
@@ -181,6 +190,10 @@ async function openVault() {
     $("vaultLabel").textContent = `${name} · 端到端加密备份`;
     render();
     if (!payload) await saveVault();
+    if(pendingQuick){
+      openForm({...pendingQuick,date:pendingQuick.date||today()});
+      history.replaceState(null,"",location.pathname);
+    }
   } catch (error) {
     showGateError(error.name === "OperationError" ? "密码不正确，无法解密这个账本" : "暂时无法连接云端，请检查网络后重试");
   } finally {
@@ -253,7 +266,7 @@ function renderStats() {
 }
 function openForm(expense=null) {
   state.editingId=expense?.id||null; state.selectedMethod=expense?.method||"支付宝";
-  $("formTitle").textContent=expense?"编辑消费":"新增消费"; $("amount").value=expense?.amount||""; $("expenseDate").value=expense?.date||$("selectedDate").value; $("note").value=expense?.note||"";
+  $("formTitle").textContent=state.editingId?"编辑消费":"新增消费"; $("amount").value=expense?.amount||""; $("expenseDate").value=expense?.date||$("selectedDate").value; $("note").value=expense?.note||"";
   renderMethods(); $("expenseModal").classList.remove("hidden");
 }
 function renderMethods() {
